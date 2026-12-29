@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Icosaedro 3D</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #canvas-container {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      user-select: none;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #controls {
+      width: 280px;
+      background: #161b22;
+      border-left: 1px solid #30363d;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      z-index: 10;
+    }
+
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .subtitle {
+      font-size: 0.8rem;
+      color: #8b949e;
+      margin-top: -12px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: #c9d1d9;
+    }
+
+    .value {
+      font-family: monospace;
+      color: #58a6ff;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #58a6ff;
+      cursor: pointer;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    button {
+      flex: 1;
+      background: #21262d;
+      color: #c9d1d9;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    button:hover {
+      background: #30363d;
+      border-color: #8b949e;
+    }
+
+    button.primary {
+      background: #1f6feb;
+      border-color: #388bfd;
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: #388bfd;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: #c9d1d9;
+      cursor: pointer;
+    }
+
+    .hint {
+      margin-top: auto;
+      font-size: 0.75rem;
+      color: #8b949e;
+      line-height: 1.4;
+      border-top: 1px solid #30363d;
+      padding-top: 12px;
+    }
+
+    @media (max-width: 700px) {
+      body {
+        flex-direction: column;
+      }
+      #controls {
+        width: 100%;
+        border-left: none;
+        border-top: 1px solid #30363d;
+        padding: 14px 18px;
+        gap: 12px;
+      }
+      .hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container">
+    <canvas id="scene"></canvas>
+  </div>
+
+  <aside id="controls">
+    <h1>Icosaedro 3D</h1>
+    <p class="subtitle">20 caras · 12 vértices · 30 aristas</p>
+
+    <div class="control-group">
+      <div class="label-row">
+        <label for="speedX">Rotación eje X</label>
+        <span class="value" id="valX">0.6</span>
+      </div>
+      <input type="range" id="speedX" min="-3" max="3" step="0.1" value="0.6">
+    </div>
+
+    <div class="control-group">
+      <div class="label-row">
+        <label for="speedY">Rotación eje Y</label>
+        <span class="value" id="valY">1.0</span>
+      </div>
+      <input type="range" id="speedY" min="-3" max="3" step="0.1" value="1.0">
+    </div>
+
+    <div class="control-group">
+      <div class="label-row">
+        <label for="speedZ">Rotación eje Z</label>
+        <span class="value" id="valZ">0.3</span>
+      </div>
+      <input type="range" id="speedZ" min="-3" max="3" step="0.1" value="0.3">
+    </div>
+
+    <div class="control-group">
+      <div class="label-row">
+        <label for="scale">Tamaño</label>
+        <span class="value" id="valScale">1.0x</span>
+      </div>
+      <input type="range" id="scale" min="0.5" max="1.8" step="0.05" value="1.0">
+    </div>
+
+    <label class="checkbox-row">
+      <input type="checkbox" id="wireframe">
+      Solo aristas (Wireframe)
+    </label>
+
+    <label class="checkbox-row">
+      <input type="checkbox" id="showAxes" checked>
+      Mostrar ejes X, Y, Z
+    </label>
+
+    <div class="buttons">
+      <button id="togglePause" class="primary">Pausar</button>
+      <button id="resetBtn">Reiniciar</button>
+    </div>
+
+    <p class="hint">
+      💡 Arrastra sobre el lienzo con el ratón o el dedo para rotar el icosaedro manualmente.
+    </p>
+  </aside>
+
+  <script>
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvas-container');
+
+    // Controles
+    const speedXInput = document.getElementById('speedX');
+    const speedYInput = document.getElementById('speedY');
+    const speedZInput = document.getElementById('speedZ');
+    const scaleInput = document.getElementById('scale');
+    const wireframeInput = document.getElementById('wireframe');
+    const showAxesInput = document.getElementById('showAxes');
+    const togglePauseBtn = document.getElementById('togglePause');
+    const resetBtn = document.getElementById('resetBtn');
+
+    const valX = document.getElementById('valX');
+    const valY = document.getElementById('valY');
+    const valZ = document.getElementById('valZ');
+    const valScale = document.getElementById('valScale');
+
+    let isPaused = false;
+    let angleX = 0.4;
+    let angleY = 0.6;
+    let angleZ = 0;
+
+    // Interacción con ratón / táctil
+    let isDragging = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    // Proporción áurea para construir el icosaedro
+    const phi = (1 + Math.sqrt(5)) / 2;
+
+    const rawVertices = [
+      [-1,  phi,  0], [ 1,  phi,  0], [-1, -phi,  0], [ 1, -phi,  0],
+      [ 0, -1,  phi], [ 0,  1,  phi], [ 0, -1, -phi], [ 0,  1, -phi],
+      [ phi,  0, -1], [ phi,  0,  1], [-phi,  0, -1], [-phi,  0,  1]
+    ];
+
+    // Normalizar vértices al radio unitario
+    const vertices = rawVertices.map(([x, y, z]) => {
+      const len = Math.hypot(x, y, z);
+      return { x: x / len, y: y / len, z: z / len };
+    });
+
+    // 20 caras triangulares
+    const faces = [
+      [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+      [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+      [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]
+    ];
+
+    // Ejes de referencia
+    const axes = [
+      { end: { x: 1.45, y: 0, z: 0 }, color: '#ff7b72', label: 'X' },
+      { end: { x: 0, y: 1.45, z: 0 }, color: '#7ee787', label: 'Y' },
+      { end: { x: 0, y: 0, z: 1.45 }, color: '#79c0ff', label: 'Z' }
+    ];
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = container.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    function rotatePoint(p, ax, ay, az) {
+      // Eje X
+      let y = p.y * Math.cos(ax) - p.z * Math.sin(ax);
+      let z = p.y * Math.sin(ax) + p.z * Math.cos(ax);
+      let x = p.x;
+
+      // Eje Y
+      let x2 = x * Math.cos(ay) + z * Math.sin(ay);
+      let z2 = -x * Math.sin(ay) + z * Math.cos(ay);
+      let y2 = y;
+
+      // Eje Z
+      let x3 = x2 * Math.cos(az) - y2 * Math.sin(az);
+      let y3 = x2 * Math.sin(az) + y2 * Math.cos(az);
+      let z3 = z2;
+
+      return { x: x3, y: y3, z: z3 };
+    }
+
+    function project(p, w, h, radius) {
+      const fov = 4.2;
+      const distance = fov / (fov - p.z);
+      return {
+        x: w / 2 + p.x * radius * distance,
+        y: h / 2 - p.y * radius * distance,
+        z: p.z
+      };
+    }
+
+    // Luz direccional simple
+    const light = { x: 0.5, y: 0.7, z: 1.0 };
+    const lightLen = Math.hypot(light.x, light.y, light.z);
+    light.x /= lightLen;
+    light.y /= lightLen;
+    light.z /= lightLen;
+
+    function draw() {
+      const rect = container.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      const baseRadius = Math.min(w, h) * 0.28 * parseFloat(scaleInput.value);
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Dibujar ejes si está activado
+      if (showAxesInput.checked) {
+        const origin = project({ x: 0, y: 0, z: 0 }, w, h, baseRadius);
+        axes.forEach(axis => {
+          const rotPos = rotatePoint(axis.end, angleX, angleY, angleZ);
+          const rotNeg = rotatePoint(
+            { x: -axis.end.x, y: -axis.end.y, z: -axis.end.z },
+            angleX, angleY, angleZ
+          );
+          const pPos = project(rotPos, w, h, baseRadius);
+          const pNeg = project(rotNeg, w, h, baseRadius);
+
+          ctx.beginPath();
+          ctx.moveTo(pNeg.x, pNeg.y);
+          ctx.lineTo(pPos.x, pPos.y);
+          ctx.strokeStyle = axis.color + '66';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = axis.color;
+          ctx.font = 'bold 12px monospace';
+          ctx.fillText(axis.label, pPos.x + 6, pPos.y + 4);
+        });
+      }
+
+      // Rotar vértices
+      const rotated = vertices.map(v => rotatePoint(v, angleX, angleY, angleZ));
+      const projected = rotated.map(v => project(v, w, h, baseRadius));
+
+      // Preparar caras con profundidad para el algoritmo del pintor
+      const faceData = faces.map((f, index) => {
+        const v0 = rotated[f[0]];
+        const v1 = rotated[f[1]];
+        const v2 = rotated[f[2]];
+
+        // Normal de la cara (producto vectorial)
+        const ax = v1.x - v0.x, ay = v1.y - v0.y, az = v1.z - v0.z;
+        const bx = v2.x - v0.x, by = v2.y - v0.y, bz = v2.z - v0.z;
+
+        let nx = ay * bz - az * by;
+        let ny = az * bx - ax * bz;
+        let nz = ax * by - ay * bx;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= nLen; ny /= nLen; nz /= nLen;
+
+        // Asegurar que la normal apunta hacia afuera
+        const cx = (v0.x + v1.x + v2.x) / 3;
+        const cy = (v0.y + v1.y + v2.y) / 3;
+        const cz = (v0.z + v1.z + v2.z) / 3;
+        if (nx * cx + ny * cy + nz * cz < 0) {
+          nx = -nx; ny = -ny; nz = -nz;
+        }
+
+        const avgZ = cz;
+        const brightness = Math.max(0.15, nx * light.x + ny * light.y + nz * light.z);
+
+        return { f, avgZ, brightness, index };
+      });
+
+      // Ordenar de atrás hacia adelante
+      faceData.sort((a, b) => a.avgZ - b.avgZ);
+
+      const isWireframe = wireframeInput.checked;
+
+      faceData.forEach(({ f, brightness }) => {
+        const p0 = projected[f[0]];
+        const p1 = projected[f[1]];
+        const p2 = projected[f[2]];
+
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.closePath();
+
+        if (!isWireframe) {
+          const r = Math.round(35 + brightness * 75);
+          const g = Math.round(90 + brightness * 115);
+          const b = Math.round(160 + brightness * 95);
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.88)`;
+          ctx.fill();
+        }
+
+        ctx.strokeStyle = isWireframe ? '#58a6ff' : '#0d1117';
+        ctx.lineWidth = isWireframe ? 1.5 : 1.2;
+        ctx.stroke();
+      });
+    }
+
+    let lastTime = performance.now();
+    function animate(now) {
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      if (!isPaused && !isDragging) {
+        angleX += parseFloat(speedXInput.value) * dt;
+        angleY += parseFloat(speedYInput.value) * dt;
+        angleZ += parseFloat(speedZInput.value) * dt;
+      }
+
+      draw();
+      requestAnimationFrame(animate);
+    }
+
+    // Actualizar etiquetas
+    speedXInput.addEventListener('input', () => valX.textContent = parseFloat(speedXInput.value).toFixed(1));
+    speedYInput.addEventListener('input', () => valY.textContent = parseFloat(speedYInput.value).toFixed(1));
+    speedZInput.addEventListener('input', () => valZ.textContent = parseFloat(speedZInput.value).toFixed(1));
+    scaleInput.addEventListener('input', () => valScale.textContent = parseFloat(scaleInput.value).toFixed(2) + 'x');
+
+    togglePauseBtn.addEventListener('click', () => {
+      isPaused = !isPaused;
+      togglePauseBtn.textContent = isPaused ? 'Reanudar' : 'Pausar';
+    });
+
+    resetBtn.addEventListener('click', () => {
+      angleX = 0.4;
+      angleY = 0.6;
+      angleZ = 0;
+      speedXInput.value = 0.6;
+      speedYInput.value = 1.0;
+      speedZInput.value = 0.3;
+      scaleInput.value = 1.0;
+      valX.textContent = '0.6';
+      valY.textContent = '1.0';
+      valZ.textContent = '0.3';
+      valScale.textContent = '1.00x';
+      isPaused = false;
+      togglePauseBtn.textContent = 'Pausar';
+    });
+
+    // Arrastre con ratón y pantalla táctil
+    function startDrag(x, y) {
+      isDragging = true;
+      lastX = x;
+      lastY = y;
+    }
+
+    function moveDrag(x, y) {
+      if (!isDragging) return;
+      const dx = x - lastX;
+      const dy = y - lastY;
+      angleY += dx * 0.008;
+      angleX += dy * 0.008;
+      lastX = x;
+      lastY = y;
+    }
+
+    function endDrag() {
+      isDragging = false;
+    }
+
+    container.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+    window.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+    window.addEventListener('mouseup', endDrag);
+
+    container.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) startDrag(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    window.addEventListener('touchmove', e => {
+      if (e.touches.length === 1) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    window.addEventListener('touchend', endDrag);
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
